@@ -1,0 +1,7 @@
+{
+  "uuid": "mighty-dictation@mighty.local",
+  "name": "Amanuensis Input",
+  "description": "Insert local Whisper dictation into the application where recording started.",
+  "shell-version": ["48"],
+  "version": 2
+}
