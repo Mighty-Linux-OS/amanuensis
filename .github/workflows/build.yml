@@ -1,0 +1,42 @@
+name: Build and test
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Check and build
+        run: |
+          set -eu
+          export PYTHONDONTWRITEBYTECODE=1
+          mkdir -p output
+          python3 -m unittest discover -s tests -v
+          python3 -m compileall -q app
+          node --input-type=module --check < app/dictation/gnome-extension/extension.js
+          docker run --rm -v "$PWD:/src:ro" -v "$PWD/output:/out" -w /src debian:13-slim sh -ec '
+            apt-get update
+            apt-get install -y --no-install-recommends ca-certificates curl python3 cmake build-essential libvulkan-dev glslc spirv-headers
+            python3 scripts/build-dictation-engine.py --output /tmp/engine
+            for edition in gnome cinnamon; do
+              python3 scripts/package-amanuensis-$edition.py --engine-dir /tmp/engine --output /out/$edition
+              (cd /out/$edition && sha256sum -c SHA256SUMS)
+            done'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name != 'pull_request'
+        with:
+          name: build-${{ github.sha }}
+          path: output/
+          if-no-files-found: error
+          retention-days: 3
